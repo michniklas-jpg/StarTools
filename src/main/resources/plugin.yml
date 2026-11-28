@@ -6,7 +6,7 @@ description: Fügt Star Pickaxe, Star Shovel und Star Axe hinzu.
 commands:
   startools:
     description: Gibt dir die Star Tools
-    usage: /startools [pickaxe|shovel|axe|all]
+    usage: /startools [pickaxe|shovel|axe|all] oder /startools give <Spieler> <Tool>
 permissions:
   startools.give:
     description: Erlaubt es, Star Tools zu erhalten

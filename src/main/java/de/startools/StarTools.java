@@ -105,45 +105,83 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
 
     // ------------------------------------------------------------------
     // Command: /startools [pickaxe|shovel|axe|all]
+    //          /startools give <Spieler> <pickaxe|shovel|axe|all>  (auch Konsole)
     // ------------------------------------------------------------------
 
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
-        if (!(sender instanceof Player player)) {
-            sender.sendMessage("Nur Spieler können diesen Befehl nutzen.");
+        if (!sender.hasPermission("startools.give")) {
+            sender.sendMessage(ChatColor.RED + "Dazu hast du keine Berechtigung.");
             return true;
         }
-        if (!player.hasPermission("startools.give")) {
-            player.sendMessage(ChatColor.RED + "Dazu hast du keine Berechtigung.");
+
+        if (args.length >= 1 && args[0].equalsIgnoreCase("give")) {
+            if (args.length < 3) {
+                sender.sendMessage(ChatColor.RED + "Benutzung: /startools give <Spieler> <pickaxe|shovel|axe|all>");
+                return true;
+            }
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) {
+                sender.sendMessage(ChatColor.RED + "Spieler nicht gefunden: " + args[1]);
+                return true;
+            }
+            if (!giveTools(target, args[2].toLowerCase())) {
+                sender.sendMessage(ChatColor.RED + "Unbekanntes Tool. Nutze pickaxe, shovel, axe oder all.");
+                return true;
+            }
+            sender.sendMessage(ChatColor.GREEN + "Star Tools an " + target.getName() + " gegeben.");
+            return true;
+        }
+
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Konsole: /startools give <Spieler> <pickaxe|shovel|axe|all>");
             return true;
         }
 
         String arg = args.length > 0 ? args[0].toLowerCase() : "all";
+        if (!giveTools(player, arg)) {
+            player.sendMessage(ChatColor.RED + "Benutzung: /startools [pickaxe|shovel|axe|all]");
+        }
+        return true;
+    }
+
+    private boolean giveTools(Player target, String arg) {
         List<String> types = arg.equals("all") ? List.of("pickaxe", "shovel", "axe") : List.of(arg);
 
+        List<ItemStack> items = new ArrayList<>();
         for (String type : types) {
             ItemStack tool = createTool(type);
-            if (tool == null) {
-                player.sendMessage(ChatColor.RED + "Benutzung: /startools [pickaxe|shovel|axe|all]");
-                return true;
-            }
-            Map<Integer, ItemStack> leftover = player.getInventory().addItem(tool);
-            leftover.values().forEach(i -> player.getWorld().dropItemNaturally(player.getLocation(), i));
+            if (tool == null) return false;
+            items.add(tool);
         }
-        player.sendMessage(ChatColor.GOLD + "★ Du hast deine Star Tools erhalten!");
+
+        for (ItemStack tool : items) {
+            Map<Integer, ItemStack> leftover = target.getInventory().addItem(tool);
+            leftover.values().forEach(i -> target.getWorld().dropItemNaturally(target.getLocation(), i));
+        }
+        target.sendMessage(ChatColor.GOLD + "\u2605 Du hast deine Star Tools erhalten!");
         return true;
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String[] args) {
+        List<String> tools = List.of("pickaxe", "shovel", "axe", "all");
+        List<String> out = new ArrayList<>();
+
         if (args.length == 1) {
-            List<String> out = new ArrayList<>();
-            for (String s : List.of("pickaxe", "shovel", "axe", "all")) {
+            for (String s : List.of("pickaxe", "shovel", "axe", "all", "give")) {
                 if (s.startsWith(args[0].toLowerCase())) out.add(s);
             }
-            return out;
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("give")) {
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (p.getName().toLowerCase().startsWith(args[1].toLowerCase())) out.add(p.getName());
+            }
+        } else if (args.length == 3 && args[0].equalsIgnoreCase("give")) {
+            for (String s : tools) {
+                if (s.startsWith(args[2].toLowerCase())) out.add(s);
+            }
         }
-        return Collections.emptyList();
+        return out;
     }
 
     // ------------------------------------------------------------------
