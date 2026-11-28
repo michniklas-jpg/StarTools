@@ -262,16 +262,3 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
             block.breakNaturally(tool); // nutzt Fortune 100 beim Shovel
         }
     }
-
-    /** Ermittelt die Seite des Blocks, auf die der Spieler schaut. */
-    private BlockFace getFace(Player player, Block origin) {
-        RayTraceResult r = player.rayTraceBlocks(7.0);
-        if (r != null && origin.equals(r.getHitBlock()) && r.getHitBlockFace() != null) {
-            return r.getHitBlockFace();
-        }
-        float pitch = player.getLocation().getPitch();
-        if (pitch > 45) return BlockFace.UP;
-        if (pitch < -45) return BlockFace.DOWN;
-        return player.getFacing().getOppositeFace();
-    }
-}
