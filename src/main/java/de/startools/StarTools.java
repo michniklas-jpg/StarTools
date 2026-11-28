@@ -3,11 +3,13 @@ package de.startools;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.block.TileState;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -17,6 +19,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -31,6 +34,12 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
 
     private static final int MAX_LOGS = 300;      // maximale Anzahl Holzblöcke pro Baum
     private static final int MAX_RADIUS = 8;      // maximale horizontale Reichweite vom Startblock
+
+    /** Blöcke, die die Star Shovel im 3x3 Bereich abbaut. */
+    private static final Set<Material> SHOVEL_BLOCKS = EnumSet.of(
+            Material.SAND, Material.RED_SAND, Material.GRAVEL, Material.SOUL_SAND,
+            Material.DIRT, Material.GRASS_BLOCK, Material.COARSE_DIRT, Material.PODZOL,
+            Material.ROOTED_DIRT, Material.MYCELIUM);
 
     private NamespacedKey toolKey;
     private final Set<UUID> busy = new HashSet<>();
@@ -54,24 +63,18 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
     private ItemStack createTool(String type) {
         Material mat;
         String name;
-        List<String> lore = new ArrayList<>();
-
         switch (type) {
             case "pickaxe" -> {
                 mat = Material.NETHERITE_PICKAXE;
                 name = ChatColor.GOLD + "★ Star Pickaxe";
-                lore.add(ChatColor.GRAY + "Baut 3x3 Blöcke gleichzeitig ab.");
             }
             case "shovel" -> {
                 mat = Material.NETHERITE_SHOVEL;
                 name = ChatColor.GOLD + "★ Star Shovel";
-                lore.add(ChatColor.GRAY + "Baut Sand & Kies im 3x3 Bereich ab.");
-                lore.add(ChatColor.GRAY + "Glück 100.");
             }
             case "axe" -> {
                 mat = Material.NETHERITE_AXE;
                 name = ChatColor.GOLD + "★ Star Axe";
-                lore.add(ChatColor.GRAY + "Fällt den ganzen Baum auf einmal.");
             }
             default -> {
                 return null;
@@ -81,7 +84,7 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
         ItemStack item = new ItemStack(mat);
         ItemMeta meta = item.getItemMeta();
         meta.setDisplayName(name);
-        meta.setLore(lore);
+        meta.setLore(loreFor(type));
         meta.setUnbreakable(true);
         meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE);
 
@@ -96,6 +99,25 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
         meta.getPersistentDataContainer().set(toolKey, PersistentDataType.STRING, type);
         item.setItemMeta(meta);
         return item;
+    }
+
+    /** Beschreibung (Lore) der Tools. */
+    private List<String> loreFor(String type) {
+        List<String> lore = new ArrayList<>();
+        lore.add("§7Ein Werkzeug aus den Sternen.");
+        lore.add(" ");
+        switch (type) {
+            case "pickaxe" -> lore.add("§e▸ §f3x3 Abbau §7(Steine, Erze & mehr)");
+            case "shovel" -> {
+                lore.add("§e▸ §f3x3 Abbau §7(Sand, Kies, Erde, Soul Sand)");
+                lore.add("§e▸ §fGlück 100");
+            }
+            case "axe" -> lore.add("§e▸ §fFällt den ganzen Baum");
+            default -> { }
+        }
+        lore.add("§e▸ §fTelekinese §7(Drops landen im Inventar)");
+        lore.add("§e▸ §fUnzerstörbar");
+        return lore;
     }
 
     private String getToolType(ItemStack item) {
@@ -188,7 +210,7 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
     // Block-Abbau
     // ------------------------------------------------------------------
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         Player player = event.getPlayer();
         if (busy.contains(player.getUniqueId())) return; // eigene Folge-Events ignorieren
@@ -200,6 +222,9 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
         Block origin = event.getBlock();
         Material originType = origin.getType();
 
+        // Telekinese: Drops und XP landen direkt beim Spieler
+        giveMainDrops(event, player, tool);
+
         switch (type) {
             case "pickaxe" -> {
                 Predicate<Material> p = Tag.MINEABLE_PICKAXE::isTagged;
@@ -207,7 +232,7 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
                 breakArea(player, origin, tool, p);
             }
             case "shovel" -> {
-                Predicate<Material> p = m -> m == Material.SAND || m == Material.RED_SAND || m == Material.GRAVEL;
+                Predicate<Material> p = SHOVEL_BLOCKS::contains;
                 if (!p.test(originType)) return;
                 breakArea(player, origin, tool, p);
             }
@@ -234,7 +259,7 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
                 } else {
                     target = origin.getRelative(a, b, 0);
                 }
-                breakExtra(player, target, tool, filter);
+                breakExtra(player, target, tool, filter, true);
             }
         }
     }
@@ -275,12 +300,12 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
 
         logs.remove(origin); // der Startblock wird vom normalen Event abgebaut
         for (Block log : logs) {
-            breakExtra(player, log, tool, Tag.LOGS::isTagged);
+            breakExtra(player, log, tool, Tag.LOGS::isTagged, false);
         }
     }
 
     /** Baut einen zusätzlichen Block ab und respektiert Schutz-Plugins (BlockBreakEvent). */
-    private void breakExtra(Player player, Block block, ItemStack tool, Predicate<Material> filter) {
+    private void breakExtra(Player player, Block block, ItemStack tool, Predicate<Material> filter, boolean sound) {
         Material type = block.getType();
         if (type.isAir() || !filter.test(type)) return;
         if (type.getHardness() < 0) return; // Bedrock etc.
@@ -296,8 +321,60 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
 
         if (player.getGameMode() == GameMode.CREATIVE || !ev.isDropItems()) {
             block.setType(Material.AIR);
+        } else if (block.getState() instanceof TileState) {
+            block.breakNaturally(tool); // Kisten, Öfen usw. normal abbauen, damit nichts verloren geht
         } else {
-            block.breakNaturally(tool); // nutzt Fortune 100 beim Shovel
+            // Telekinese: Drops direkt ins Inventar (Glück 100 der Shovel wird berücksichtigt)
+            Collection<ItemStack> drops = block.getDrops(tool, player);
+            Location where = block.getLocation().add(0.5, 0.5, 0.5);
+            if (sound) {
+                block.getWorld().playSound(where, block.getBlockData().getSoundGroup().getBreakSound(), 0.8f, 0.9f);
+            }
+            block.setType(Material.AIR);
+            for (ItemStack drop : drops) giveOrDrop(player, drop, where);
+        }
+    }
+
+    /** Telekinese für den Block, den der Spieler direkt abbaut. */
+    private void giveMainDrops(BlockBreakEvent event, Player player, ItemStack tool) {
+        if (!event.isDropItems() || player.getGameMode() == GameMode.CREATIVE) return;
+
+        Block block = event.getBlock();
+        if (block.getState() instanceof TileState) return; // Kisten, Öfen, Shulker usw. normal abbauen
+
+        Collection<ItemStack> drops = block.getDrops(tool, player);
+        event.setDropItems(false);
+
+        Location where = block.getLocation().add(0.5, 0.5, 0.5);
+        for (ItemStack drop : drops) giveOrDrop(player, drop, where);
+
+        int xp = event.getExpToDrop();
+        if (xp > 0) {
+            event.setExpToDrop(0);
+            player.giveExp(xp);
+        }
+    }
+
+    /** Gibt das Item dem Spieler. Ist das Inventar voll, fällt der Rest auf den Boden. */
+    private void giveOrDrop(Player player, ItemStack item, Location where) {
+        Map<Integer, ItemStack> left = player.getInventory().addItem(item.clone());
+        for (ItemStack rest : left.values()) {
+            where.getWorld().dropItemNaturally(where, rest);
+        }
+    }
+
+    /** Aktualisiert die Beschreibung bereits vorhandener Star Tools beim Beitritt. */
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        org.bukkit.inventory.PlayerInventory inv = event.getPlayer().getInventory();
+        for (int i = 0; i < inv.getSize(); i++) {
+            ItemStack it = inv.getItem(i);
+            String type = getToolType(it);
+            if (type == null) continue;
+            ItemMeta meta = it.getItemMeta();
+            meta.setLore(loreFor(type));
+            it.setItemMeta(meta);
+            inv.setItem(i, it);
         }
     }
 
