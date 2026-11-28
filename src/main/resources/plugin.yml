@@ -1,0 +1,13 @@
+name: StarTools
+version: 1.0.0
+main: de.startools.StarTools
+api-version: '1.21'
+description: Fügt Star Pickaxe, Star Shovel und Star Axe hinzu.
+commands:
+  startools:
+    description: Gibt dir die Star Tools
+    usage: /startools [pickaxe|shovel|axe|all]
+permissions:
+  startools.give:
+    description: Erlaubt es, Star Tools zu erhalten
+    default: op
