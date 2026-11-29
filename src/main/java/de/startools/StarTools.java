@@ -69,6 +69,7 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
 
     @Override
     public void onEnable() {
+        saveDefaultConfig();
         toolKey = new NamespacedKey(this, "star_tool");
         Bukkit.getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("startools")).setExecutor(this);

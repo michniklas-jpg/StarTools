@@ -1,0 +1,3 @@
+# Eigenes Resource-Pack (ServerPack.zip) für die Star-Tool-Texturen.
+# false = normale Netherite-Werkzeuge (kein Pack nötig). true nur setzen, wenn das Pack auf dem Server geladen wird.
+resource-pack: false

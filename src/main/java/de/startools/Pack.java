@@ -34,7 +34,11 @@ final class Pack {
     }
 
     static void applyModel(Plugin plugin, ItemMeta meta, String name) {
-        if (meta == null || !enabled(plugin)) return;
+        if (meta == null) return;
+        if (!enabled(plugin)) {
+            meta.setItemModel(null); // altes Pack-Modell entfernen, sonst zeigt der Client ein Fehler-Modell
+            return;
+        }
         NamespacedKey key = NamespacedKey.fromString(NS + ":" + name);
         if (key != null) meta.setItemModel(key);
     }
