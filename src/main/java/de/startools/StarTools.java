@@ -19,6 +19,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockDamageEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
@@ -40,6 +41,27 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
             Material.SAND, Material.RED_SAND, Material.GRAVEL, Material.SOUL_SAND,
             Material.DIRT, Material.GRASS_BLOCK, Material.COARSE_DIRT, Material.PODZOL,
             Material.ROOTED_DIRT, Material.MYCELIUM);
+
+    /** Auto-Smelt des Star-Multitools: Drop -> Ergebnis. */
+    private static final Map<Material, Material> SMELT = new java.util.EnumMap<>(Material.class);
+
+    static {
+        SMELT.put(Material.RAW_IRON, Material.IRON_INGOT);
+        SMELT.put(Material.RAW_GOLD, Material.GOLD_INGOT);
+        SMELT.put(Material.RAW_COPPER, Material.COPPER_INGOT);
+        SMELT.put(Material.IRON_ORE, Material.IRON_INGOT);
+        SMELT.put(Material.DEEPSLATE_IRON_ORE, Material.IRON_INGOT);
+        SMELT.put(Material.GOLD_ORE, Material.GOLD_INGOT);
+        SMELT.put(Material.DEEPSLATE_GOLD_ORE, Material.GOLD_INGOT);
+        SMELT.put(Material.NETHER_GOLD_ORE, Material.GOLD_INGOT);
+        SMELT.put(Material.COPPER_ORE, Material.COPPER_INGOT);
+        SMELT.put(Material.DEEPSLATE_COPPER_ORE, Material.COPPER_INGOT);
+        SMELT.put(Material.ANCIENT_DEBRIS, Material.NETHERITE_SCRAP);
+        SMELT.put(Material.SAND, Material.GLASS);
+        SMELT.put(Material.RED_SAND, Material.GLASS);
+        SMELT.put(Material.COBBLESTONE, Material.STONE);
+        SMELT.put(Material.COBBLED_DEEPSLATE, Material.DEEPSLATE);
+    }
 
     private NamespacedKey toolKey;
     private final Set<UUID> busy = new HashSet<>();
@@ -76,6 +98,10 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
                 mat = Material.NETHERITE_AXE;
                 name = ChatColor.GOLD + "★ Star Axe";
             }
+            case "multitool" -> {
+                mat = Material.NETHERITE_PICKAXE;
+                name = ChatColor.LIGHT_PURPLE + "★ Star-Multitool";
+            }
             default -> {
                 return null;
             }
@@ -96,6 +122,11 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
             if (fortune != null) meta.addEnchant(fortune, 100, true);
         }
 
+        if (type.equals("multitool")) {
+            Enchantment fortune = ench("fortune");
+            if (fortune != null) meta.addEnchant(fortune, 3, true);
+        }
+
         meta.getPersistentDataContainer().set(toolKey, PersistentDataType.STRING, type);
         item.setItemMeta(meta);
         return item;
@@ -113,6 +144,13 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
                 lore.add("§e▸ §fGlück 100");
             }
             case "axe" -> lore.add("§e▸ §fFällt den ganzen Baum");
+            case "multitool" -> {
+                lore.add("§d▸ §fAlle Tools in einem §7(Spitzhacke, Schaufel, Axt)");
+                lore.add("§e▸ §f3x3 Abbau §7(Steine, Erze, Sand, Erde ...)");
+                lore.add("§e▸ §fFällt den ganzen Baum");
+                lore.add("§6▸ §fAuto-Smelt §7(Erze, Sand, Cobblestone)");
+                lore.add("§e▸ §fGlück 3");
+            }
             default -> { }
         }
         lore.add("§e▸ §fTelekinese §7(Drops landen im Inventar)");
@@ -126,8 +164,8 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
     }
 
     // ------------------------------------------------------------------
-    // Command: /startools [pickaxe|shovel|axe|all]
-    //          /startools give <Spieler> <pickaxe|shovel|axe|all>  (auch Konsole)
+    // Command: /startools [pickaxe|shovel|axe|multitool|all]
+    //          /startools give <Spieler> <pickaxe|shovel|axe|multitool|all>  (auch Konsole)
     // ------------------------------------------------------------------
 
     @Override
@@ -139,7 +177,7 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
 
         if (args.length >= 1 && args[0].equalsIgnoreCase("give")) {
             if (args.length < 3) {
-                sender.sendMessage(ChatColor.RED + "Benutzung: /startools give <Spieler> <pickaxe|shovel|axe|all>");
+                sender.sendMessage(ChatColor.RED + "Benutzung: /startools give <Spieler> <pickaxe|shovel|axe|multitool|all>");
                 return true;
             }
             Player target = Bukkit.getPlayerExact(args[1]);
@@ -148,7 +186,7 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
                 return true;
             }
             if (!giveTools(target, args[2].toLowerCase())) {
-                sender.sendMessage(ChatColor.RED + "Unbekanntes Tool. Nutze pickaxe, shovel, axe oder all.");
+                sender.sendMessage(ChatColor.RED + "Unbekanntes Tool. Nutze pickaxe, shovel, axe, multitool oder all.");
                 return true;
             }
             sender.sendMessage(ChatColor.GREEN + "Star Tools an " + target.getName() + " gegeben.");
@@ -156,13 +194,13 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
         }
 
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("Konsole: /startools give <Spieler> <pickaxe|shovel|axe|all>");
+            sender.sendMessage("Konsole: /startools give <Spieler> <pickaxe|shovel|axe|multitool|all>");
             return true;
         }
 
         String arg = args.length > 0 ? args[0].toLowerCase() : "all";
         if (!giveTools(player, arg)) {
-            player.sendMessage(ChatColor.RED + "Benutzung: /startools [pickaxe|shovel|axe|all]");
+            player.sendMessage(ChatColor.RED + "Benutzung: /startools [pickaxe|shovel|axe|multitool|all]");
         }
         return true;
     }
@@ -187,11 +225,11 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String[] args) {
-        List<String> tools = List.of("pickaxe", "shovel", "axe", "all");
+        List<String> tools = List.of("pickaxe", "shovel", "axe", "multitool", "all");
         List<String> out = new ArrayList<>();
 
         if (args.length == 1) {
-            for (String s : List.of("pickaxe", "shovel", "axe", "all", "give")) {
+            for (String s : List.of("pickaxe", "shovel", "axe", "multitool", "all", "give")) {
                 if (s.startsWith(args[0].toLowerCase())) out.add(s);
             }
         } else if (args.length == 2 && args[0].equalsIgnoreCase("give")) {
@@ -209,6 +247,14 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
     // ------------------------------------------------------------------
     // Block-Abbau
     // ------------------------------------------------------------------
+
+    /** Das Multitool ist eine Spitzhacke, soll aber Erde, Sand und Holz genauso schnell abbauen. */
+    @EventHandler(ignoreCancelled = true)
+    public void onDamage(BlockDamageEvent event) {
+        if (!"multitool".equals(getToolType(event.getItemInHand()))) return;
+        Material m = event.getBlock().getType();
+        if (SHOVEL_BLOCKS.contains(m) || Tag.LOGS.isTagged(m)) event.setInstaBreak(true);
+    }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
@@ -239,6 +285,15 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
             case "axe" -> {
                 if (!Tag.LOGS.isTagged(originType)) return;
                 fellTree(player, origin, tool);
+            }
+            case "multitool" -> {
+                if (SHOVEL_BLOCKS.contains(originType)) {
+                    breakArea(player, origin, tool, SHOVEL_BLOCKS::contains);
+                } else if (Tag.LOGS.isTagged(originType)) {
+                    fellTree(player, origin, tool);
+                } else if (Tag.MINEABLE_PICKAXE.isTagged(originType)) {
+                    breakArea(player, origin, tool, Tag.MINEABLE_PICKAXE::isTagged);
+                }
             }
         }
     }
@@ -371,6 +426,16 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
     /** Gibt das Item dem Spieler. Ist das Inventar voll, fällt der Rest auf den Boden. */
     private void giveOrDrop(Player player, ItemStack item, Location where) {
         if (isFiltered(player, item.getType())) return; // Block-Filter aus Goldrausch
+
+        // Auto-Smelt, wenn das Star-Multitool in der Hand ist
+        if ("multitool".equals(getToolType(player.getInventory().getItemInMainHand()))) {
+            Material smelted = SMELT.get(item.getType());
+            if (smelted != null) {
+                if (isFiltered(player, smelted)) return;
+                item = new ItemStack(smelted, item.getAmount());
+                where.getWorld().spawnParticle(org.bukkit.Particle.FLAME, where, 3, 0.2, 0.2, 0.2, 0.01);
+            }
+        }
         Map<Integer, ItemStack> left = player.getInventory().addItem(item.clone());
         for (ItemStack rest : left.values()) {
             where.getWorld().dropItemNaturally(where, rest);
