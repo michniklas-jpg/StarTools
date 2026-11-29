@@ -65,13 +65,21 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
 
     private NamespacedKey toolKey;
     private final Set<UUID> busy = new HashSet<>();
+    private Elevators elevators;
 
     @Override
     public void onEnable() {
         toolKey = new NamespacedKey(this, "star_tool");
         Bukkit.getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("startools")).setExecutor(this);
+        elevators = new Elevators(this);
+        elevators.enable();
         getLogger().info("StarTools aktiviert!");
+    }
+
+    @Override
+    public void onDisable() {
+        if (elevators != null) elevators.disable();
     }
 
     // ------------------------------------------------------------------
@@ -127,6 +135,7 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
             if (fortune != null) meta.addEnchant(fortune, 3, true);
         }
 
+        Pack.applyModel(this, meta, "star_" + type);
         meta.getPersistentDataContainer().set(toolKey, PersistentDataType.STRING, type);
         item.setItemMeta(meta);
         return item;
@@ -186,7 +195,7 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
                 return true;
             }
             if (!giveTools(target, args[2].toLowerCase())) {
-                sender.sendMessage(ChatColor.RED + "Unbekanntes Tool. Nutze pickaxe, shovel, axe, multitool oder all.");
+                sender.sendMessage(ChatColor.RED + "Unbekanntes Tool. Nutze pickaxe, shovel, axe, multitool, aufzug oder all.");
                 return true;
             }
             sender.sendMessage(ChatColor.GREEN + "Star Tools an " + target.getName() + " gegeben.");
@@ -206,6 +215,12 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
     }
 
     private boolean giveTools(Player target, String arg) {
+        if (arg.equals("aufzug") || arg.equals("elevator")) {
+            Map<Integer, ItemStack> leftover = target.getInventory().addItem(elevators.item(2));
+            leftover.values().forEach(i -> target.getWorld().dropItemNaturally(target.getLocation(), i));
+            target.sendMessage(ChatColor.LIGHT_PURPLE + "\u2605 Du hast 2 Star-Aufz\u00fcge erhalten!");
+            return true;
+        }
         List<String> types = arg.equals("all") ? List.of("pickaxe", "shovel", "axe") : List.of(arg);
 
         List<ItemStack> items = new ArrayList<>();
@@ -225,11 +240,11 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String[] args) {
-        List<String> tools = List.of("pickaxe", "shovel", "axe", "multitool", "all");
+        List<String> tools = List.of("pickaxe", "shovel", "axe", "multitool", "aufzug", "all");
         List<String> out = new ArrayList<>();
 
         if (args.length == 1) {
-            for (String s : List.of("pickaxe", "shovel", "axe", "multitool", "all", "give")) {
+            for (String s : List.of("pickaxe", "shovel", "axe", "multitool", "aufzug", "all", "give")) {
                 if (s.startsWith(args[0].toLowerCase())) out.add(s);
             }
         } else if (args.length == 2 && args[0].equalsIgnoreCase("give")) {
@@ -452,6 +467,7 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
             if (type == null) continue;
             ItemMeta meta = it.getItemMeta();
             meta.setLore(loreFor(type));
+            Pack.applyModel(this, meta, "star_" + type);
             it.setItemMeta(meta);
             inv.setItem(i, it);
         }

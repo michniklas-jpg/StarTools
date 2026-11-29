@@ -1,13 +1,16 @@
 name: StarTools
-version: 1.4.0
+version: 1.5.0
 main: de.startools.StarTools
 api-version: '1.21'
 description: Star Pickaxe, Shovel, Axe und Multitool (Auto-Smelt) mit 3x3-Abbau, Baumfällen und Telekinese.
 commands:
   startools:
     description: Gibt dir die Star Tools
-    usage: /startools [pickaxe|shovel|axe|multitool|all] oder /startools give <Spieler> <Tool>
+    usage: /startools [pickaxe|shovel|axe|multitool|aufzug|all] oder /startools give <Spieler> <Tool>
 permissions:
+  startools.elevator.use:
+    description: Star-Aufzüge benutzen
+    default: true
   startools.give:
     description: Erlaubt es, Star Tools zu erhalten
     default: op
