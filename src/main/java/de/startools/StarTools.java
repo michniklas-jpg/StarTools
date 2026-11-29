@@ -355,8 +355,22 @@ public class StarTools extends JavaPlugin implements Listener, TabExecutor {
         }
     }
 
+    private static final NamespacedKey BLACKLIST_KEY = NamespacedKey.fromString("goldrausch:blacklist");
+
+    /** Liest die Blacklist, die das Goldrausch-Plugin im Spieler speichert. */
+    private boolean isFiltered(Player player, Material type) {
+        if (BLACKLIST_KEY == null) return false;
+        String s = player.getPersistentDataContainer().get(BLACKLIST_KEY, PersistentDataType.STRING);
+        if (s == null || s.isEmpty()) return false;
+        for (String part : s.split(",")) {
+            if (part.equals(type.name())) return true;
+        }
+        return false;
+    }
+
     /** Gibt das Item dem Spieler. Ist das Inventar voll, fällt der Rest auf den Boden. */
     private void giveOrDrop(Player player, ItemStack item, Location where) {
+        if (isFiltered(player, item.getType())) return; // Block-Filter aus Goldrausch
         Map<Integer, ItemStack> left = player.getInventory().addItem(item.clone());
         for (ItemStack rest : left.values()) {
             where.getWorld().dropItemNaturally(where, rest);

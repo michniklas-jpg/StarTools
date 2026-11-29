@@ -1,5 +1,5 @@
 name: StarTools
-version: 1.3.0
+version: 1.3.1
 main: de.startools.StarTools
 api-version: '1.21'
 description: Star Pickaxe, Star Shovel und Star Axe mit 3x3-Abbau, Baumfällen und Telekinese.
